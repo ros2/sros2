@@ -20,6 +20,7 @@ from argcomplete.completers import DirectoriesCompleter
 import sros2.errors
 import sros2.keystore
 from sros2.verb import VerbExtension
+from sros2.verb._pkcs11_options import add_pkcs11_arguments, pkcs11_kwargs
 
 
 class CreateKeystoreVerb(VerbExtension):
@@ -28,10 +29,11 @@ class CreateKeystoreVerb(VerbExtension):
     def add_arguments(self, parser, cli_name) -> None:
         arg = parser.add_argument('ROOT', type=pathlib.Path, help='root path of keystore')
         arg.completer = DirectoriesCompleter()
+        add_pkcs11_arguments(parser)
 
     def main(self, *, args) -> int:
         try:
-            sros2.keystore.create_keystore(args.ROOT)
+            sros2.keystore.create_keystore(args.ROOT, **pkcs11_kwargs(args))
         except sros2.errors.SROS2Error as e:
             print(f'Unable to create keystore: {e}', file=sys.stderr)
             return 1

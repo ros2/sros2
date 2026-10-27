@@ -41,6 +41,10 @@ class KeystoreExistsError(KeystoreError):
         super().__init__(f"keystore '{path}' already exists")
 
 
+class Pkcs11Error(SROS2Error):
+    """Exception raised when a PKCS#11 module, token or key operation fails."""
+
+
 class EnclaveError(SROS2Error):
     """Base class for enclave-related exceptions."""
 

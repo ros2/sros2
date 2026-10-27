@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives import serialization
 from rclpy.exceptions import InvalidNamespaceException
 from rclpy.validate_namespace import validate_namespace
 
+from sros2 import _pkcs11
 from sros2 import _utilities
 from sros2.api import _policy
 import sros2.errors
@@ -30,7 +31,24 @@ from sros2.policy import get_policy_default
 from . import _keystore, _permission
 
 
-def create_enclave(keystore_path: pathlib.Path, identity: str) -> None:
+def create_enclave(
+        keystore_path: pathlib.Path,
+        identity: str,
+        *,
+        pkcs11: bool = False,
+        pin_file: str | None = None,
+        module: str | None = None,
+        token_label: str | None = None,
+        module_env: dict[str, str | None] | None = None) -> None:
+    """
+    Create an enclave in the keystore.
+
+    With ``pkcs11=True`` the enclave's private key is generated on a PKCS#11
+    token (the one recorded in the keystore unless ``module``/``token_label``
+    override it) and ``key.p11`` holds the PKCS#11 URI the middleware loads at
+    runtime. The certificate is issued by the keystore's identity CA, which may
+    itself be a software key or a PKCS#11 key.
+    """
     if not _keystore.is_valid_keystore(keystore_path):
         raise sros2.errors.InvalidKeystoreError(keystore_path)
 
@@ -68,13 +86,28 @@ def create_enclave(keystore_path: pathlib.Path, identity: str) -> None:
     cert_path = key_dir.joinpath('cert.pem')
     key_path = key_dir.joinpath('key.pem')
     if not cert_path.is_file() or not key_path.is_file():
-        _create_key_and_cert(
-            keystore_identity_ca_cert_path,
-            keystore_identity_ca_key_path,
-            identity,
-            cert_path,
-            key_path
-        )
+        if pkcs11:
+            config, pin = _keystore.setup_pkcs11(
+                keystore_path, pin_file=pin_file, module=module, token_label=token_label,
+                module_env=module_env)
+            _create_pkcs11_key_and_cert(
+                config,
+                keystore_path,
+                pin,
+                keystore_identity_ca_cert_path,
+                keystore_identity_ca_key_path,
+                identity,
+                key_dir
+            )
+        else:
+            _create_key_and_cert(
+                keystore_identity_ca_cert_path,
+                keystore_identity_ca_key_path,
+                identity,
+                cert_path,
+                key_path,
+                keystore_path=keystore_path
+            )
 
     # create a wildcard permissions file for this node which can be overridden
     # later using a policy if desired
@@ -130,16 +163,51 @@ def _create_key_and_cert(
         keystore_ca_key_path: pathlib.Path,
         identity: str,
         cert_path: pathlib.Path,
-        key_path: pathlib.Path):
-    # Load the CA cert and key from disk
+        key_path: pathlib.Path,
+        keystore_path: pathlib.Path | None = None):
+    # Load the CA cert and key from disk; the CA key may be a PKCS#11 reference
     ca_cert = _utilities.load_cert(keystore_ca_cert_path)
-
-    ca_key = serialization.load_pem_private_key(keystore_ca_key_path.read_bytes(), None)
+    ca_key = _utilities.load_private_key(keystore_ca_key_path)
 
     cert, private_key = _utilities.build_key_and_cert(
         x509.Name([x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, identity)]),
         issuer_name=ca_cert.subject,
-        ca_key=ca_key)
+        ca_key=ca_key,
+        keystore_path=keystore_path)
 
     _utilities.write_key(private_key, key_path)
     _utilities.write_cert(cert, cert_path)
+
+
+def _enclave_key_label(keystore_path: pathlib.Path, identity: str) -> str:
+    # Unique per keystore and enclave so that enclaves sharing a leaf name
+    # (e.g. /a/talker and /b/talker) never collide on the token.
+    return f"{keystore_path.resolve().name}/{identity.strip('/')}"
+
+
+def _create_pkcs11_key_and_cert(
+        config: _pkcs11.Pkcs11Config,
+        keystore_path: pathlib.Path,
+        pin: str,
+        keystore_ca_cert_path: pathlib.Path,
+        keystore_ca_key_path: pathlib.Path,
+        identity: str,
+        key_dir: pathlib.Path):
+    subject_name = x509.Name([x509.NameAttribute(x509.oid.NameOID.COMMON_NAME, identity)])
+
+    key = _pkcs11.generate_key(
+        config, keystore_path, pin, _enclave_key_label(keystore_path, identity),
+        pin_file=config.pin_file)
+    _utilities.write_pkcs11_key(key, key_dir.joinpath('key.pem'))
+    _utilities.write_public_key(key.public_key(), key_dir.joinpath('public_key.pem'))
+
+    # The CSR is signed on the token: it proves possession of the hardware key
+    csr = _utilities.create_csr(key, subject_name, key.public_key())
+    key_dir.joinpath('req.csr').write_bytes(csr.public_bytes(serialization.Encoding.PEM))
+
+    # The identity CA may be a software key or live on a token as well
+    ca_cert = _utilities.load_cert(keystore_ca_cert_path)
+    ca_key = _utilities.load_private_key(keystore_ca_key_path)
+    cert = _utilities.build_cert(
+        subject_name, key.public_key(), ca_key=ca_key, issuer_name=ca_cert.subject)
+    _utilities.write_cert(cert, key_dir.joinpath('cert.pem'))
