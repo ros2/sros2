@@ -132,27 +132,49 @@ def build_key_and_cert(
     return (cert, private_key)
 
 
-def build_cert(subject_name, public_key, *, ca=False, ca_key, issuer_name=''):
-    """Issue a certificate for ``public_key`` signed by ``ca_key`` (software or PKCS#11)."""
+def build_cert(subject_name, public_key, *, ca=False, ca_key, issuer_name='',
+               not_valid_before=None, not_valid_after=None, path_length=1, key_usage=None):
+    """
+    Issue a certificate for ``public_key`` signed by ``ca_key`` (software or PKCS#11).
+
+    ``path_length`` applies to CA certificates (1 for a root that may issue an
+    intermediate, 0 for an intermediate that only issues enclaves). ``key_usage``
+    is the :class:`x509.KeyUsage` to add; CA certificates get
+    :func:`ca_key_usage` unless one is given.
+
+    CA certificates carry a subject key identifier and an authority key
+    identifier derived from the issuer key. The DDS security plugins verify
+    the CA file with OpenSSL's ``X509_V_FLAG_X509_STRICT`` (RFC 5280 profile:
+    key identifiers, key usage on CAs, critical basic constraints) as soon as
+    it holds more than one certificate, so a CA chain must be built this way.
+    Enclave certificates keep upstream's single basicConstraints extension;
+    the plugins do not verify them strictly.
+    """
     if not issuer_name:
         issuer_name = subject_name
 
     if ca:
-        extension = x509.BasicConstraints(ca=True, path_length=1)
+        extension = x509.BasicConstraints(ca=True, path_length=path_length)
+        if key_usage is None:
+            key_usage = ca_key_usage()
     else:
         extension = x509.BasicConstraints(ca=False, path_length=None)
 
     utcnow = datetime.datetime.now(datetime.timezone.utc)
+    if not_valid_before is None:
+        not_valid_before = utcnow
+    if not_valid_after is None:
+        # TODO: This should not be hard-coded
+        not_valid_after = utcnow + datetime.timedelta(days=3650)
     builder = x509.CertificateBuilder(
         ).issuer_name(
             issuer_name
         ).serial_number(
             x509.random_serial_number()
         ).not_valid_before(
-            utcnow
+            not_valid_before
         ).not_valid_after(
-            # TODO: This should not be hard-coded
-            utcnow + datetime.timedelta(days=3650)
+            not_valid_after
         ).public_key(
             public_key
         ).subject_name(
@@ -160,31 +182,52 @@ def build_cert(subject_name, public_key, *, ca=False, ca_key, issuer_name=''):
         ).add_extension(
             extension, critical=ca
         )
+    if ca:
+        builder = builder.add_extension(
+            x509.SubjectKeyIdentifier.from_public_key(public_key), critical=False
+        ).add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()),
+            critical=False)
+    if key_usage is not None:
+        builder = builder.add_extension(key_usage, critical=True)
     return builder.sign(ca_key, hashes.SHA256())
 
 
-def create_csr(key, subject_name, public_key=None):
+def ca_key_usage():
+    """Key usage for a CA that issues enclave certificates and signs policies (S/MIME)."""
+    return x509.KeyUsage(
+        digital_signature=True, content_commitment=False, key_encipherment=False,
+        data_encipherment=False, key_agreement=False, key_cert_sign=True, crl_sign=True,
+        encipher_only=False, decipher_only=False)
+
+
+def create_csr(key, subject_name, public_key=None, *, ca=False):
     """
     Create a certificate signing request signed by ``key``.
 
     ``key`` may be a software key or a :class:`sros2._pkcs11.Pkcs11PrivateKey`.
     Recent versions of ``cryptography`` accept the latter directly; for older
-    ones the request is assembled by hand and signed through the token.
+    ones the request is assembled by hand and signed through the token. With
+    ``ca=True`` the request asks for an intermediate CA certificate.
     """
-    builder = x509.CertificateSigningRequestBuilder().subject_name(
-        subject_name
-    ).add_extension(
-        x509.BasicConstraints(ca=False, path_length=None), critical=True,
-    )
+    builder = x509.CertificateSigningRequestBuilder().subject_name(subject_name)
+    for extension, critical in _csr_extensions(ca):
+        builder = builder.add_extension(extension, critical=critical)
     try:
         return builder.sign(key, hashes.SHA256())
     except (TypeError, ValueError, NotImplementedError):
         if public_key is None:
             public_key = key.public_key()
-        return _create_csr_manually(key, public_key, subject_name)
+        return _create_csr_manually(key, public_key, subject_name, ca=ca)
 
 
-def _create_csr_manually(key, public_key, subject_name):
+def _csr_extensions(ca):
+    if ca:
+        return [(x509.BasicConstraints(ca=True, path_length=0), True), (ca_key_usage(), True)]
+    return [(x509.BasicConstraints(ca=False, path_length=None), True)]
+
+
+def _create_csr_manually(key, public_key, subject_name, *, ca=False):
     from pyasn1.codec.der import decoder, encoder
     from pyasn1.type import univ
     from pyasn1_modules import rfc2986
@@ -192,11 +235,10 @@ def _create_csr_manually(key, public_key, subject_name):
     # Build the request structure with a throwaway software key, then swap in
     # the real public key and re-sign the CertificationRequestInfo on the token.
     temp_key = ec.generate_private_key(ec.SECP256R1())
-    temp_csr = x509.CertificateSigningRequestBuilder().subject_name(
-        subject_name
-    ).add_extension(
-        x509.BasicConstraints(ca=False, path_length=None), critical=True,
-    ).sign(temp_key, hashes.SHA256())
+    temp_builder = x509.CertificateSigningRequestBuilder().subject_name(subject_name)
+    for extension, critical in _csr_extensions(ca):
+        temp_builder = temp_builder.add_extension(extension, critical=critical)
+    temp_csr = temp_builder.sign(temp_key, hashes.SHA256())
 
     csr_asn1, _ = decoder.decode(
         temp_csr.public_bytes(serialization.Encoding.DER),

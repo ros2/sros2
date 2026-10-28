@@ -14,6 +14,15 @@
 
 from ._enclave import create_enclave  # noqa: F401
 from ._enclave import get_enclaves  # noqa: F401
+from ._enclave import import_enrollment  # noqa: F401
+from ._enclave import issue_ca_certificate  # noqa: F401
+from ._enclave import prepare_enrollment  # noqa: F401
+from ._enclave import sign_enrollment  # noqa: F401
 from ._keystore import create_keystore  # noqa: F401
+from ._keystore import import_ca_certificate  # noqa: F401
+from ._keystore import is_external_ca_keystore  # noqa: F401
+from ._keystore import is_pending_ca_keystore  # noqa: F401
 from ._keystore import is_valid_keystore  # noqa: F401
+from ._keystore import keystore_kind  # noqa: F401
+from ._keystore import require_ca_keystore  # noqa: F401
 from ._permission import create_permission  # noqa: F401

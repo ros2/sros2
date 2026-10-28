@@ -37,4 +37,8 @@ class CreateEnclaveVerb(VerbExtension):
         except sros2.errors.SROS2Error as e:
             print(f'Unable to create enclave: {e}', file=sys.stderr)
             return 1
+        if sros2.keystore.keystore_kind(args.ROOT) == 'external_ca':
+            print(f"enclave '{args.NAME}' is pending: this keystore has no CA. Run "
+                  f'enrollment {args.ROOT} --prepare {args.NAME} --request-out REQUEST.zip, '
+                  'enrollment --sign on the CA machine and enrollment --import here.')
         return 0

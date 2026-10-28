@@ -33,7 +33,11 @@ def generate_artifacts(
 ) -> None:
     if keystore_path is None:
         keystore_path = _utilities.get_keystore_path_from_env()
-    if not keystore.is_valid_keystore(keystore_path):
+    kind = keystore.keystore_kind(keystore_path)
+    if kind in ('external_ca', 'pending_ca'):
+        # Never silently create a new keystore over one that is only missing its CA
+        keystore.require_ca_keystore(keystore_path)
+    if kind is None:
         print(f'{keystore_path} is not a valid keystore, creating new keystore')
         keystore.create_keystore(
             keystore_path, pkcs11=pkcs11, pin_file=pin_file, module=module,

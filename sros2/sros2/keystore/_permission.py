@@ -66,7 +66,19 @@ def create_permissions_from_policy_element(
 
 
 def create_permission_file(
-        path: pathlib.Path, domain_id: str, policy_element: etree.Element) -> None:
+        path: pathlib.Path,
+        domain_id: str,
+        policy_element: etree.Element,
+        *,
+        not_valid_before: datetime.datetime | None = None,
+        not_valid_after: datetime.datetime | None = None) -> None:
+    """
+    Create a permissions.xml file for an enclave.
+
+    The validity period is taken from the enclave's ``cert.pem`` unless both
+    ``not_valid_before`` and ``not_valid_after`` are given, which allows the
+    file to be produced before a certificate has been issued by an external CA.
+    """
     permissions_xsl_path = get_transport_template('dds', 'permissions.xsl')
     permissions_xsl = etree.XSLT(etree.parse(str(permissions_xsl_path)))
     permissions_xsd_path = get_transport_schema('dds', 'permissions.xsd')
@@ -74,28 +86,32 @@ def create_permission_file(
 
     kwargs = {}
 
-    cert_path = path.parent.joinpath('cert.pem')
-    cert_content = _utilities.load_cert(cert_path)
-    # TODO use `not_valid_before_utc` unconditionally once cryptography 42 is available
-    # on all target platforms
-    if hasattr(cert_content, 'not_valid_before_utc'):
-        kwargs['not_valid_before'] = etree.XSLT.strparam(
-            cert_content.not_valid_before_utc.isoformat()
-        )
+    if not_valid_before is not None and not_valid_after is not None:
+        kwargs['not_valid_before'] = etree.XSLT.strparam(not_valid_before.isoformat())
+        kwargs['not_valid_after'] = etree.XSLT.strparam(not_valid_after.isoformat())
     else:
-        kwargs['not_valid_before'] = etree.XSLT.strparam(
-            cert_content.not_valid_before.replace(tzinfo=datetime.timezone.utc).isoformat()
-        )
-    # TODO use `not_valid_after_utc` unconditionally once cryptography 42 is available
-    # on all target platforms
-    if hasattr(cert_content, 'not_valid_after_utc'):
-        kwargs['not_valid_after'] = etree.XSLT.strparam(
-            cert_content.not_valid_after_utc.isoformat()
-        )
-    else:
-        kwargs['not_valid_after'] = etree.XSLT.strparam(
-            cert_content.not_valid_after.replace(tzinfo=datetime.timezone.utc).isoformat()
-        )
+        cert_path = path.parent.joinpath('cert.pem')
+        cert_content = _utilities.load_cert(cert_path)
+        # TODO use `not_valid_before_utc` unconditionally once cryptography 42 is available
+        # on all target platforms
+        if hasattr(cert_content, 'not_valid_before_utc'):
+            kwargs['not_valid_before'] = etree.XSLT.strparam(
+                cert_content.not_valid_before_utc.isoformat()
+            )
+        else:
+            kwargs['not_valid_before'] = etree.XSLT.strparam(
+                cert_content.not_valid_before.replace(tzinfo=datetime.timezone.utc).isoformat()
+            )
+        # TODO use `not_valid_after_utc` unconditionally once cryptography 42 is available
+        # on all target platforms
+        if hasattr(cert_content, 'not_valid_after_utc'):
+            kwargs['not_valid_after'] = etree.XSLT.strparam(
+                cert_content.not_valid_after_utc.isoformat()
+            )
+        else:
+            kwargs['not_valid_after'] = etree.XSLT.strparam(
+                cert_content.not_valid_after.replace(tzinfo=datetime.timezone.utc).isoformat()
+            )
 
     if get_rmw_implementation_identifier() in _RMW_WITH_ROS_GRAPH_INFO_TOPIC:
         kwargs['allow_ros_discovery_topic'] = etree.XSLT.strparam('1')

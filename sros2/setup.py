@@ -67,6 +67,7 @@ enhance the security of ROS 2 deployments.""",
             'create_keystore = sros2.verb.create_keystore:CreateKeystoreVerb',
             'create_permission = sros2.verb.create_permission'
             ':CreatePermissionVerb',
+            'enrollment = sros2.verb.enrollment:EnrollmentVerb',
             'generate_artifacts = sros2.verb.generate_artifacts:GenerateArtifactsVerb',
             'generate_policy = sros2.verb.generate_policy:GeneratePolicyVerb',
             'list_enclaves = sros2.verb.list_enclaves:ListEnclavesVerb',
