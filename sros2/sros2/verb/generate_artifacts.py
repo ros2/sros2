@@ -21,6 +21,7 @@ from argcomplete.completers import FilesCompleter
 from sros2.api import _artifact_generation
 import sros2.errors
 from sros2.verb import VerbExtension
+from sros2.verb._pkcs11_options import add_pkcs11_arguments, pkcs11_kwargs
 
 
 class GenerateArtifactsVerb(VerbExtension):
@@ -38,11 +39,13 @@ class GenerateArtifactsVerb(VerbExtension):
             help='list of policy xml file paths')
         arg.completer = FilesCompleter(
             allowednames=('xml',), directories=False)
+        add_pkcs11_arguments(parser)
 
     def main(self, *, args) -> int:
         try:
             _artifact_generation.generate_artifacts(
-                args.keystore_root_path, args.enclaves, args.policy_files)
+                args.keystore_root_path, args.enclaves, args.policy_files,
+                **pkcs11_kwargs(args))
         except sros2.errors.SROS2Error as e:
             print(f'Unable to generate artifacts: {e}', file=sys.stderr)
             return 1

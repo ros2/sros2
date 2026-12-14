@@ -17,12 +17,28 @@
   <exec_depend>rclpy</exec_depend>
   <exec_depend>ros2cli</exec_depend>
 
+  <!--
+    PKCS#11 support: the - -pkcs11 option and token-backed CAs. Vendor-agnostic
+    pieces only: the Python Cryptoki binding, the TPM 2.0 module (any TPM
+    vendor; auto-detection skips it on a machine without a TPM), and the
+    OpenSSL pkcs11 engine plus p11-kit that the DDS plugins load modules with.
+    Other modules (opensc-pkcs11 for smart cards, a vendor HSM module) are
+    installed by the deployment. The rosdep keys follow the Debian/Ubuntu
+    package names (see SROS2_Linux.md, "Hardware-backed keys through PKCS#11").
+  -->
+  <exec_depend>python3-pykcs11</exec_depend>
+  <exec_depend>tpm2-pkcs11</exec_depend>
+  <exec_depend>libengine-pkcs11-openssl</exec_depend>
+  <exec_depend>p11-kit</exec_depend>
+
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_mypy</test_depend>
   <test_depend>ament_pep257</test_depend>
   <test_depend>python3-pytest</test_depend>
   <test_depend>python3-pytest-timeout</test_depend>
+  <!-- test/sros2/test_pkcs11.py runs its token tests against SoftHSM2 when present -->
+  <test_depend>softhsm2</test_depend>
   <!-- Single entrypoint to depend on launch based testing -->
   <test_depend>ros_testing</test_depend>
   <test_depend>test_msgs</test_depend>

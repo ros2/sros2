@@ -295,3 +295,304 @@ ros2 run demo_nodes_py listener --ros-args --enclave /talker_listener/listener
 
 Here you'll notice that the listener is not getting any data.
 That's because the talker is explicitly rejecting the listener revoked certificate of the listener, so no communication is possible.
+
+## Hardware-backed keys through PKCS#11
+
+`create_keystore`, `create_enclave` and `generate_artifacts` accept `--pkcs11` to keep
+the CA key and the enclave keys inside a security device instead of writing them to
+`key.pem` files. All device access goes through the standard PKCS#11 (Cryptoki) API, so
+any conforming module works without SROS2 changes:
+
+| Device | PKCS#11 module | p11-kit name |
+| --- | --- | --- |
+| TPM 2.0 (discrete, Intel PTT, AMD fTPM, Jetson fTPM, ...) | `libtpm2_pkcs11.so` (package `libtpm2-pkcs11-1`) | `tpm2_pkcs11` |
+| Smart cards, YubiKey PIV | `opensc-pkcs11.so` (package `opensc`) | `opensc-pkcs11` |
+| OP-TEE based devices | `libckteec.so` from `optee_client` | as configured |
+| HSMs, cloud KMS clients | the vendor's PKCS#11 library | as configured |
+| Testing without hardware | `libsofthsm2.so` (package `softhsm2`) | `softhsm2` |
+
+The module only has to support `CKM_EC_KEY_PAIR_GEN` for P-256 and `CKM_ECDSA`.
+Private keys are generated with `CKA_SENSITIVE=TRUE` / `CKA_EXTRACTABLE=FALSE` and
+never leave the device; SROS2 stores only a PKCS#11 URI (RFC 7512) in a `key.p11`
+file next to an empty `key.pem`, which the middleware reads at runtime.
+
+### Prerequisites
+
+The dependencies are declared in `package.xml` and installed with `rosdep` like
+any other ROS dependency:
+
+```bash
+rosdep install --from-paths src --ignore-src -y
+```
+
+The dependencies are the vendor-agnostic pieces: `python3-pykcs11` (the Cryptoki
+binding), `tpm2-pkcs11` (the PKCS#11 module for a TPM 2.0 of any vendor; harmless and
+skipped by auto-detection on a machine without a TPM), and the OpenSSL `pkcs11`
+engine plus `p11-kit` that the DDS plugins load modules with. `softhsm2` is a test
+dependency so `colcon test` exercises the token tests. A deployment on a smart card
+or an HSM adds its own module (`opensc-pkcs11` from the distribution; vendor modules
+come from the vendor) and selects it with `--module` or `SROS2_PKCS11_MODULE`.
+`ament` builds the package; it never installs system packages, which is why the
+dependencies go through `package.xml` and `rosdep`. The rosdep keys follow the
+Debian/Ubuntu package names (`python3-pykcs11`, `tpm2-pkcs11`,
+`libengine-pkcs11-openssl`, `p11-kit`, `softhsm2`) and are defined in
+`ros/rosdistro`.
+
+The equivalent manual installation on Ubuntu is:
+
+```bash
+sudo apt install python3-pykcs11 libtpm2-pkcs11-1 libtpm2-pkcs11-tools \
+    libengine-pkcs11-openssl p11-kit softhsm2
+```
+
+### Keystore and enclaves on a token
+
+```bash
+ros2 security create_keystore demo_keystore --pkcs11
+ros2 security create_enclave demo_keystore /talker_listener/talker --pkcs11
+ros2 security create_enclave demo_keystore /talker_listener/listener --pkcs11
+```
+
+The token PIN is never passed on the command line. `create_keystore` generates a
+random one and stores it in `demo_keystore/private/pkcs11.pin` (mode 0600); every
+later command on that keystore reads it from there. To use a PIN of your own, put it
+in a file and pass `--pin-file FILE` (or set `SROS2_PKCS11_PIN_FILE`) when creating
+the keystore; the file's location is recorded in `pkcs11.json` so later commands find
+it too. The generated `key.p11` URIs reference the PIN file with `pin-source=file:...`
+rather than embedding the PIN, so the file must stay readable by the user running the
+nodes.
+
+The token (labelled after the keystore directory, e.g. `demo_keystore`, unless
+`--token-label` says otherwise) is created
+with `C_InitToken` if it does not exist yet, using the PIN as both user and security
+officer PIN; modules that disallow this must be initialised with their own tooling
+first, with a PIN you then provide through `--pin-file`. Enclaves created without
+`--pkcs11` in the same keystore get ordinary software keys; both kinds can be mixed,
+and the CA that signs them may be either kind too.
+
+### Telling the nodes where the token is
+
+The `ros2 security` commands find the module, token and PIN through
+`demo_keystore/pkcs11.json`. The ROS nodes do not read that file: the middleware
+passes the `key.p11` URI to OpenSSL, whose `pkcs11` engine (libp11) loads either the
+module named by `PKCS11_MODULE_PATH` or, by default, the p11-kit proxy, which in turn
+loads every module registered under `/usr/share/p11-kit/modules` and finds the token
+by its label. The PIN is read from the file named by `pin-source` in the URI. What no
+URI can carry is the module's own configuration, which the module reads from the
+environment when it initialises: for tpm2-pkcs11 the token store
+(`TPM2_PKCS11_STORE`, by default `demo_keystore/.tpm2_pkcs11`) and the TCTI.
+
+`create_keystore` therefore also writes `demo_keystore/pkcs11.env` with everything a
+node process needs and no secrets:
+
+```
+export TPM2_PKCS11_STORE=/abs/path/demo_keystore/.tpm2_pkcs11
+export PKCS11_MODULE_PATH=/usr/lib/x86_64-linux-gnu/pkcs11/libtpm2_pkcs11.so
+export PKCS11_PROVIDER_MODULE=/usr/lib/x86_64-linux-gnu/pkcs11/libtpm2_pkcs11.so
+```
+
+Source it next to the usual SROS2 variables before running nodes:
+
+```bash
+export ROS_SECURITY_KEYSTORE=$PWD/demo_keystore
+export ROS_SECURITY_ENABLE=true
+export ROS_SECURITY_STRATEGY=Enforce
+source $ROS_SECURITY_KEYSTORE/pkcs11.env
+ros2 run demo_nodes_cpp talker --ros-args --enclave /talker_listener/talker
+```
+
+The `export` prefix is what makes the variables reach the node (a bare `KEY=VALUE`
+line would only set a shell-local variable). Tools that parse environment files
+themselves reject that prefix, so the same variables are also written without it to
+`demo_keystore/pkcs11.env.list`: use that file with systemd
+`EnvironmentFile=/path/to/demo_keystore/pkcs11.env.list`, `docker run --env-file`
+or `env_file:` in docker compose; in a launch file use `SetEnvironmentVariable` for
+each line. To need no runtime
+environment at all with tpm2-pkcs11, export `TPM2_PKCS11_STORE=/etc/tpm2_pkcs11` (the
+module's system default) before `create_keystore`; the keystore then records the
+system store and the module finds it on its own.
+
+#### Other modules
+
+`PKCS11_MODULE_PATH` and `PKCS11_PROVIDER_MODULE` are settings of the OpenSSL loaders,
+not of any module, so they apply to every PKCS#11 module. What differs per module is
+its own configuration:
+
+| Module | Configuration | What SROS2 records |
+| --- | --- | --- |
+| OpenSC cards, YubiKey PIV, OP-TEE `libckteec`, AWS CloudHSM | fixed system files or none | nothing needed; `pkcs11.env` holds just the loader variables |
+| tpm2-pkcs11, SoftHSM2, OpenSC, YubiHSM2, Thales Luna, Utimaco, Entrust nShield, Google Cloud KMS, Kryoptic, p11-kit client | an environment variable naming the configuration (`TPM2_PKCS11_STORE`, `SOFTHSM2_CONF`, `OPENSC_CONF`, `YUBIHSM_PKCS11_CONF`, `ChrystokiConfigurationPath`, `CS_PKCS11_R2_CFG`, `NFAST_HOME`, `KMS_PKCS11_CONFIG`, `KRYOPTIC_CONF`, `P11_KIT_SERVER_ADDRESS`) | recorded automatically when the variable is exported while provisioning |
+| anything else | vendor specific variables | pass `--module-env VAR` (takes the exported value) or `--module-env VAR=VALUE`, repeatable, or list names in `SROS2_PKCS11_MODULE_ENV` |
+
+Whatever is recorded ends up in `pkcs11.json` and `pkcs11.env`, so provisioning and
+runtime always see the same module configuration. A module that can only be configured
+through `C_Initialize` arguments or a fixed path outside the environment is not covered
+by this file and must be configured system-wide.
+
+### Choosing the module when several are installed
+
+Without `--module`, SROS2 tries tpm2-pkcs11, SoftHSM2, OpenSC and then anything
+registered with p11-kit, uses the first module that loads and reports a token slot
+(so an installed tpm2-pkcs11 is skipped on a machine without a TPM) and prints which
+one it picked. To select one explicitly, in order of precedence:
+
+1. `--module MODULE`, where `MODULE` is a path (`/usr/lib/x86_64-linux-gnu/pkcs11/libtpm2_pkcs11.so`),
+   a shared object file name (`libsofthsm2.so`) or a p11-kit module name
+   (`tpm2_pkcs11`, `softhsm2`, `opensc-pkcs11`; list them with `p11-kit list-modules`).
+   A vendor module registered through a `/etc/pkcs11/modules/*.module` file is
+   selectable by that name as well.
+2. `SROS2_PKCS11_MODULE`, same syntax.
+3. The module recorded in `<keystore>/pkcs11.json` when the keystore was created, so
+   subsequent `create_enclave` calls on that keystore need no `--module`.
+
+A module may expose several tokens (several TPMs, cards or SoftHSM slots); use
+`--token-label` to pick one. The label and module are stored in `pkcs11.json` and in
+the `key.p11` URIs.
+
+### CA on a different machine
+
+The device never needs the CA keys. Enrollment is one request and one response:
+
+```bash
+# on the device: trust anchors in, no CA key; enclave key on the local token
+ros2 security create_keystore dev_keystore --trust-bundle /etc/ros/security/ca.cert.pem --pkcs11
+ros2 security create_enclave dev_keystore /talker_listener/talker --pkcs11   # key + CSR, no cert yet
+ros2 security enrollment dev_keystore --prepare /talker_listener/talker --request-out talker.request.zip
+# transfer talker.request.zip to the CA machine
+
+# on the CA machine: validate, issue the certificate, sign permissions and governance
+ros2 security enrollment ca_keystore --sign talker.request.zip --response-out talker.response.zip
+# transfer talker.response.zip back to the device
+
+# on the device: verify everything against the installed trust anchors, then activate
+ros2 security enrollment dev_keystore --import /talker_listener/talker --response talker.response.zip
+```
+
+Enclaves are always created with `create_enclave`. In a keystore created this way
+there is **no CA key**, so `create_enclave` generates the key (on the token with
+`--pkcs11`), `public_key.pem` and the CSR but cannot issue `cert.pem` or sign
+permissions: the enclave is *pending* and the command says so. `enrollment --prepare`
+only packages that enclave's CSR and the keystore's governance for
+`enrollment --sign`; it generates nothing and refuses an enclave that does not exist
+yet. `generate_artifacts` needs a CA and refuses such a keystore; the enrollment
+verb refuses a keystore that has its own CA.
+
+The whole exchange works the same with plain software keys: without `--pkcs11` on
+`create_keystore`/`create_enclave` the device key is a `key.pem` file, and the CA
+keystore may be software or token-backed in any combination. `enrollment` itself takes
+the PKCS#11 options only with `--sign`, because signing is the one step that uses a
+key: a CA keystore created with `--pkcs11` is found through its `pkcs11.json` without
+any option, `--pkcs11` insists that signing happens on the token (a software CA is
+refused rather than silently used), and `--pin-file`, `--module` and `--module-env`
+tell the CA machine where that token's PIN and module are (recorded for the next run;
+a moved PIN file updates `pin-source` in the CA's `key.p11`). Nothing is ever
+generated while signing. `--prepare` and `--import` never touch a token and refuse
+the options instead of ignoring them.
+
+| Created with | Holds | Certificates come from |
+| --- | --- | --- |
+| `create_keystore ROOT` | CA key + certificate | `create_enclave` issues them directly; `generate_artifacts` works; the keystore can also run `enrollment --sign` for devices |
+| `create_keystore ROOT --trust-bundle PEM` (`--external-ca`) | root certificates only | `create_enclave` (pending) → `enrollment --prepare` → `enrollment --sign` on the CA machine → `enrollment --import` |
+| `create_keystore ROOT --intermediate-ca --csr-out CSR` | CA key, no certificate yet | nothing until `enrollment --import --ca-cert`; then like the first row |
+
+`--trust-bundle` is the self-signed root CA certificate (or identity CA root
+followed by permissions CA root) obtained through an authenticated channel; it is what responses are verified against,
+and a response is never trusted because of the certificates it carries. The request
+contains the CSR signed by the enclave key (proof of possession), the device's
+`governance.xml` and a manifest with a request ID and the key fingerprint; it contains
+no private key, PIN, URI or module configuration, and it does not ask for any
+permissions.
+
+**Permissions are decided on the CA machine.** Put the approved SROS2 policy files in
+`ca_keystore/policies/` (any `*.policy.xml`); `enrollment --sign` picks the one that
+defines the enclave being enrolled and derives its `permissions.xml` from it. An
+enclave that no policy file names gets the default allow-everything permissions, the
+same as `create_enclave`, so nothing has to be passed on the command line; the same
+identity in two policy files is reported as an error. `--policy FILE` overrides the
+directory for one-off signing, and `--allow NAME...` restricts which identities the CA
+will enroll at all. `enrollment --sign` also verifies the CSR and manifest, refuses
+governance that differs from the CA's own, and returns the certificate, both CA
+certificates, the permissions it derived, `permissions.p7s` and `governance.p7s` in
+one bundle.
+
+`enrollment --import` checks the request ID, identity and key fingerprint, that every
+CA certificate in the response chains to one of the installed trust anchors, the
+certificate chain, subject, validity and key binding, and both S/MIME signatures
+against the permissions CA, and only then moves the files into the enclave. Until that
+succeeds the enclave is pending (state under `dev_keystore/.enrollment/`) and nothing
+in its directory changes; running `create_enclave` or `enrollment --prepare` again
+keeps the key and the request ID.
+
+### Intermediate CA
+
+The CA that signs enrollments does not have to be a root. A keystore created with
+`--intermediate-ca` gets a CA key (on a token with `--pkcs11`) and writes a
+certificate request instead of a self-signed certificate; it is not usable until the
+issued certificate is imported:
+
+```bash
+# site CA machine: key on the TPM, CSR out
+ros2 security create_keystore site_keystore --intermediate-ca --csr-out site.csr \
+    --ca-common-name "Site CA" --pkcs11
+# transfer site.csr to whoever runs the root
+
+# root run by SROS2 ...
+ros2 security enrollment root_keystore --sign site.csr --ca --response-out site.cert.pem
+# ... or by an external PKI (CA:TRUE, keyCertSign; the root must be self-signed)
+openssl x509 -req -in site.csr -CA root.pem -CAkey root.key -out site.cert.pem \
+    -days 1825 -copy_extensions copy
+# transfer site.cert.pem (and the chain up to the root) back
+
+# site CA machine: verify the certificate, key binding and chain, then complete the keystore
+ros2 security enrollment site_keystore --import --ca-cert site.cert.pem --chain root.pem
+```
+
+Each keystore gets its own token on the device, named after the keystore directory
+(`site_ks`, `device_keystore`, ...), so a CA keystore and a device keystore on one
+machine never fight over one token and one PIN. If you do point two keystores at the
+same token with `--token-label`, the second needs that token's PIN via `--pin-file`
+(for a token created by another SROS2 keystore, its `private/pkcs11.pin`); otherwise
+it is refused before any PIN is generated or tried, so the token's failed-login
+counter (a TPM's dictionary-attack lockout) is not touched. A `create_keystore` that
+fails for this or any other reason removes what it had created, so there is no
+half-built keystore to clean up.
+
+`enrollment --import --ca-cert` refuses a certificate that is not a CA, does not match the
+keystore's key, is not currently valid or does not chain to a self-signed root among
+`--chain`/`--cert`; `enrollment --sign --ca` issues `pathlen:0` certificates and refuses
+to do so from a CA whose own certificate does not allow a subordinate.
+
+**The whole CA chain must satisfy OpenSSL's strict RFC 5280 profile.** Fast-DDS
+verifies the first certificate of `identity_ca.cert.pem` against the rest of the file
+with `X509_V_FLAG_X509_STRICT`; OpenSSL skips that profile for a lone self-signed root,
+which is why plain SROS2 keystores never noticed, but applies it to every certificate
+once the file holds a chain. Each CA certificate then needs critical `basicConstraints`,
+a `keyUsage` with `keyCertSign`, a Subject Key Identifier and, unless self-signed, an
+Authority Key Identifier; otherwise the node fails at start with
+`Error '85' verifying CA certificate ... Missing Authority Key Identifier` or similar.
+Certificates issued by this version of SROS2 (`create_keystore`, `enrollment --sign
+--ca`) carry all of these, and `enrollment --sign --ca`, `enrollment --import --ca-cert` and
+`enrollment --import` run the same strict check and refuse a chain the runtime would
+reject, naming the certificate at fault. A root created by an earlier SROS2 has only
+`basicConstraints`: it keeps working on its own, but it cannot head a chain and must be
+re-created (or re-issued by your PKI with those extensions) before intermediates are
+put under it. When an external PKI issues the intermediate, `openssl x509 -req` adds
+the key identifiers by default and `-copy_extensions copy` keeps the `keyUsage` from
+the CSR.
+
+After that the site keystore signs enrollments like any other CA keystore. Devices
+keep trusting only the root: `--trust-bundle` **must** contain self-signed root
+certificates (they are pinned in `public/trust_anchors.pem`, which never changes), and
+`enrollment --import` verifies that the chain in the response ends at one of them before
+appending the intermediate to the runtime `identity_ca.cert.pem` and
+`permissions_ca.cert.pem`. That is what the DDS security plugins need: they build the
+path from `cert.pem` with the certificates in `identity_ca.cert.pem` and require the
+self-signed root to be among them, and they accept `permissions.p7s` only if the
+signer is in `permissions_ca.cert.pem`.
+
+### Hardware entropy for software keys
+
+When a PKCS#11 token is reachable, software keys created without `--pkcs11` are seeded
+from the token's random number generator (`C_GenerateRandom`), which on a TPM is the
+TPM TRNG. If no token is available the operating system's CSPRNG is used, as before.
+Set `SROS2_HARDWARE_ENTROPY=0` to skip the probe.

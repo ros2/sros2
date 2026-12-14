@@ -19,6 +19,7 @@ from argcomplete.completers import DirectoriesCompleter
 
 import sros2.keystore
 from sros2.verb import VerbExtension
+from sros2.verb._pkcs11_options import add_pkcs11_arguments, pkcs11_kwargs
 
 
 class CreateEnclaveVerb(VerbExtension):
@@ -28,11 +29,16 @@ class CreateEnclaveVerb(VerbExtension):
         arg = parser.add_argument('ROOT', type=pathlib.Path, help='root path of keystore')
         arg.completer = DirectoriesCompleter()
         parser.add_argument('NAME', help='enclave name')
+        add_pkcs11_arguments(parser)
 
     def main(self, *, args) -> int:
         try:
-            sros2.keystore.create_enclave(args.ROOT, args.NAME)
+            sros2.keystore.create_enclave(args.ROOT, args.NAME, **pkcs11_kwargs(args))
         except sros2.errors.SROS2Error as e:
             print(f'Unable to create enclave: {e}', file=sys.stderr)
             return 1
+        if sros2.keystore.keystore_kind(args.ROOT) == 'external_ca':
+            print(f"enclave '{args.NAME}' is pending: this keystore has no CA. Run "
+                  f'enrollment {args.ROOT} --prepare {args.NAME} --request-out REQUEST.zip, '
+                  'enrollment --sign on the CA machine and enrollment --import here.')
         return 0

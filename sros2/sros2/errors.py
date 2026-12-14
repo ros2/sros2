@@ -26,11 +26,15 @@ class KeystoreError(SROS2Error):
 
 
 class InvalidKeystoreError(KeystoreError):
-    """Exception raised when the keystore is invalid."""
+    """Exception raised when the keystore is invalid or not of the kind the operation needs."""
 
-    def __init__(self, path: pathlib.Path):
+    def __init__(self, path: pathlib.Path, reason: str | None = None):
         self.path = path
-        super().__init__(f"'{path}' is not a valid keystore")
+        self.reason = reason
+        message = f"'{path}' is not a valid keystore"
+        if reason:
+            message = f'{message}: {reason}'
+        super().__init__(message)
 
 
 class KeystoreExistsError(KeystoreError):
@@ -39,6 +43,10 @@ class KeystoreExistsError(KeystoreError):
     def __init__(self, path: pathlib.Path):
         self.path = path
         super().__init__(f"keystore '{path}' already exists")
+
+
+class Pkcs11Error(SROS2Error):
+    """Exception raised when a PKCS#11 module, token or key operation fails."""
 
 
 class EnclaveError(SROS2Error):
@@ -51,6 +59,18 @@ class InvalidEnclaveNameError(EnclaveError):
     def __init__(self, name: str):
         self.name = name
         super().__init__(f"'{name}' is not a valid enclave name")
+
+
+class InvalidEnclaveError(EnclaveError):
+    """Exception raised when an enclave directory is invalid or does not exist."""
+
+    def __init__(self, path: pathlib.Path):
+        self.path = path
+        super().__init__(f"'{path}' is not a valid enclave directory")
+
+
+class EnrollmentError(EnclaveError):
+    """Exception raised when an enclave enrollment request or response is rejected."""
 
 
 class XmlError(SROS2Error):
