@@ -64,7 +64,7 @@ def test_cli_keystore_args(capsys, tmp_path, monkeypatch, keystore_dir):
         output = capsys.readouterr().err.rstrip()
         assert (
             'Unable to generate artifacts: '
-            "'ROS_SECURITY_KEYSTORE' isn't pointing at a valid keystore"
+            "'ROS_SECURITY_KEYSTORE' is not set, give the keystore with -k or set it"
             in output
         )
 
@@ -101,12 +101,14 @@ def test_cli_policies_args(capsys, keystore_dir, test_policy_dir):
         command_args.append('-e')
         command_args.append(name)
     # Test an invalid policy file
+    capsys.readouterr()
     retcode = cli.main(
         argv=command_args + [
             '-p', str(test_policy_dir / 'invalid_policy_missing_topics_tag.xml')
         ]
     )
-    assert "Element 'topic': This element is not expected." in retcode
+    assert retcode == 1
+    assert "Element 'topic': This element is not expected." in capsys.readouterr().err
     # Test a valid policy file
     assert cli.main(
         argv=command_args + [

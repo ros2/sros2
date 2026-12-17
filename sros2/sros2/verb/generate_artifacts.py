@@ -28,7 +28,8 @@ class GenerateArtifactsVerb(VerbExtension):
 
     def add_arguments(self, parser, cli_name) -> None:
         arg = parser.add_argument(
-            '-k', '--keystore-root-path', type=pathlib.Path, help='root path of keystore')
+            '-k', '--keystore-root-path', type=pathlib.Path,
+            help='root path of keystore (default: the ROS_SECURITY_KEYSTORE environment variable)')
         arg.completer = DirectoriesCompleter()
         parser.add_argument(
             '-e', '--enclaves', nargs='*', default=[],
@@ -43,6 +44,11 @@ class GenerateArtifactsVerb(VerbExtension):
         try:
             _artifact_generation.generate_artifacts(
                 args.keystore_root_path, args.enclaves, args.policy_files)
+        except sros2.errors.KeystoreEnvironmentNotSetError as e:
+            print(
+                f'Unable to generate artifacts: {e}, give the keystore with -k or set it',
+                file=sys.stderr)
+            return 1
         except sros2.errors.SROS2Error as e:
             print(f'Unable to generate artifacts: {e}', file=sys.stderr)
             return 1

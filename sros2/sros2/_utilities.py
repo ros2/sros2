@@ -58,7 +58,7 @@ def domain_id() -> str:
 def get_keystore_path_from_env() -> pathlib.Path:
     root_keystore_path = os.getenv(_KEYSTORE_DIR_ENV)
     if root_keystore_path is None:
-        raise sros2.errors.InvalidKeystoreEnvironmentError(_KEYSTORE_DIR_ENV)
+        raise sros2.errors.KeystoreEnvironmentNotSetError(_KEYSTORE_DIR_ENV)
     return pathlib.Path(root_keystore_path)
 
 

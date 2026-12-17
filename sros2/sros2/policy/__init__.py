@@ -17,6 +17,8 @@ import pathlib
 
 from lxml import etree
 
+import sros2.errors
+
 POLICY_VERSION = '0.2.0'
 
 
@@ -53,15 +55,15 @@ def get_transport_template(transport: str, name: str) -> pathlib.Path:
 
 def load_policy(policy_file_path: pathlib.Path) -> etree.ElementTree:
     if not policy_file_path.is_file():
-        raise FileNotFoundError(f"policy file '{policy_file_path}' does not exist")
-    policy = etree.parse(str(policy_file_path))
-    policy.xinclude()
+        raise sros2.errors.PolicyNotFoundError(policy_file_path)
     try:
+        policy = etree.parse(str(policy_file_path))
+        policy.xinclude()
         policy_xsd_path = get_policy_schema('policy.xsd')
         policy_xsd = etree.XMLSchema(etree.parse(str(policy_xsd_path)))
         policy_xsd.assertValid(policy)
-    except etree.DocumentInvalid as e:
-        raise RuntimeError(str(e)) from e
+    except (etree.XMLSyntaxError, etree.XIncludeError, etree.DocumentInvalid) as e:
+        raise sros2.errors.InvalidPolicyError(policy_file_path, e) from e
     return policy
 
 
