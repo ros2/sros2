@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policy version="0.2.0">
+  <enclaves>
+    <enclave path="/secure_chatter/talker">
+      <profiles>
+        <profile ns="/" node="talker">
+          <topics publish="ALLOW">
+            <topic>chatter</topic>
+            <topic>rosout</topic>
+            <topic>parameter_events</topic>
+          </topics>
+          <services reply="ALLOW">
+            <service>~/*</service>
+          </services>
+        </profile>
+      </profiles>
+    </enclave>
+    <enclave path="/secure_chatter/listener">
+      <profiles>
+        <profile ns="/" node="listener">
+          <topics subscribe="ALLOW">
+            <topic>chatter</topic>
+          </topics>
+          <topics publish="ALLOW">
+            <topic>rosout</topic>
+            <topic>parameter_events</topic>
+          </topics>
+          <services reply="ALLOW">
+            <service>~/*</service>
+          </services>
+        </profile>
+      </profiles>
+    </enclave>
+  </enclaves>
+</policy>
