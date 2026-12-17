@@ -15,20 +15,27 @@ Every command exits with code 0 on success and 1 on error, and prints nothing wh
 
 ``create_enclave ROOT NAME``
    Create the enclave ``NAME`` in the keystore ``ROOT``: a key, a certificate signed by the keystore CA, and permissions that allow every topic, service and action.
-   ``NAME`` must be an absolute namespace, such as ``/talker_listener/talker``.
+   ``NAME`` must be an absolute namespace, such as ``/talker_listener/talker``; otherwise it fails with a message that says why, for example ``Unable to create enclave: 'relative/name' is not a valid enclave name: the name must be absolute, it must lead with a '/'``.
    If the enclave exists, its key and certificate are kept, but its permissions go back to allowing everything, replacing any written from a policy.
 
 ``create_permission ROOT NAME POLICY_FILE_PATH``
    Write and sign the permissions of the existing enclave ``NAME`` from the ``<enclave path="NAME">`` element of a policy file.
-   Fails with ``unable to find enclave "NAME"`` if the policy doesn't have that enclave.
+   It fails, with exit code 1 and a message on stderr, if:
+
+   - the policy file doesn't exist: ``Unable to create permission: policy file 'POLICY_FILE_PATH' does not exist``;
+   - the policy file isn't a valid policy (malformed XML, a missing include, or an element the schema doesn't allow): ``Unable to create permission: invalid policy file 'POLICY_FILE_PATH': ...``;
+   - the policy doesn't have that enclave: ``Unable to create permission: unable to find enclave "NAME" in the policy``;
+   - the enclave hasn't been created yet: ``Unable to create permission: enclave 'NAME' doesn't exist in keystore 'ROOT', create it first with create_enclave``.
 
 ``generate_artifacts [-k ROOT] [-e [NAME ...]] [-p [POLICY ...]]``
    Create several enclaves and their permissions at once:
 
    - ``-k``, ``--keystore-root-path``: the keystore; ``ROS_SECURITY_KEYSTORE`` if not given.
+     With neither, it fails with ``Unable to generate artifacts: 'ROS_SECURITY_KEYSTORE' is not set, give the keystore with -k or set it``.
      If it isn't a keystore yet, prints ``ROOT is not a valid keystore, creating new keystore`` and creates it.
    - ``-e``, ``--enclaves``: enclaves to create with the default permissions.
    - ``-p``, ``--policy-files``: policy files; every enclave in them is created if needed, and gets its permissions from the policy.
+     A missing or invalid policy file fails with the same messages as ``create_permission``.
 
 ``generate_policy [--spin-time SECONDS] [-s] [--no-daemon] POLICY_FILE_PATH``
    Write a policy with the topics and services of every node in the ROS graph, grouped by enclave and node.
@@ -185,4 +192,4 @@ The commands are thin wrappers around these functions, documented in the API pag
 - ``sros2.keystore.is_valid_keystore(path)``
 - ``sros2.policy.load_policy(path)`` and ``sros2.policy.dump_policy(policy, stream)``
 
-They raise subclasses of ``sros2.errors.SROS2Error``, such as ``KeystoreExistsError`` and ``InvalidEnclaveNameError``.
+They raise subclasses of ``sros2.errors.SROS2Error``, such as ``KeystoreExistsError``, ``InvalidEnclaveNameError``, ``EnclaveNotFoundError``, ``PolicyNotFoundError`` and ``InvalidPolicyError``.

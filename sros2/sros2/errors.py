@@ -48,9 +48,56 @@ class EnclaveError(SROS2Error):
 class InvalidEnclaveNameError(EnclaveError):
     """Exception raised when an enclave name is invalid."""
 
+    def __init__(self, name: str, reason: str | None = None):
+        self.name = name
+        self.reason = reason
+        message = f"'{name}' is not a valid enclave name"
+        if reason:
+            message += f': {reason}'
+        super().__init__(message)
+
+
+class EnclaveNotFoundError(EnclaveError):
+    """Exception raised when an enclave doesn't exist in the keystore."""
+
+    def __init__(self, name: str, keystore_path: pathlib.Path):
+        self.name = name
+        self.keystore_path = keystore_path
+        super().__init__(
+            f"enclave '{name}' doesn't exist in keystore '{keystore_path}', "
+            'create it first with create_enclave')
+
+
+class PolicyError(SROS2Error):
+    """Base class for policy-related exceptions."""
+
+
+class PolicyNotFoundError(PolicyError, FileNotFoundError):
+    """Exception raised when a policy file doesn't exist."""
+
+    def __init__(self, path: pathlib.Path):
+        self.path = path
+        super().__init__(f"policy file '{path}' does not exist")
+
+    def __str__(self) -> str:
+        return self.args[0]
+
+
+class InvalidPolicyError(PolicyError, RuntimeError):
+    """Exception raised when a policy file isn't a valid policy."""
+
+    def __init__(self, path: pathlib.Path, error: Exception):
+        self.path = path
+        self.error = error
+        super().__init__(f"invalid policy file '{path}': {error}")
+
+
+class EnclaveNotInPolicyError(PolicyError, RuntimeError):
+    """Exception raised when a policy has no entry for an enclave."""
+
     def __init__(self, name: str):
         self.name = name
-        super().__init__(f"'{name}' is not a valid enclave name")
+        super().__init__(f'unable to find enclave "{name}" in the policy')
 
 
 class XmlError(SROS2Error):
@@ -83,3 +130,11 @@ class InvalidKeystoreEnvironmentError(KeystoreError):
     def __init__(self, variable_name: str):
         self.variable_name = variable_name
         super().__init__(f"'{variable_name}' isn't pointing at a valid keystore")
+
+
+class KeystoreEnvironmentNotSetError(InvalidKeystoreEnvironmentError):
+    """Exception raised when the keystore environment variable isn't set."""
+
+    def __init__(self, variable_name: str):
+        super().__init__(variable_name)
+        self.args = (f"'{variable_name}' is not set",)

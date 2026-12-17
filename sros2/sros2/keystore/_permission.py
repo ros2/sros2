@@ -49,6 +49,8 @@ def create_permissions_from_policy_element(
         policy_element: etree.Element) -> None:
     relative_path = os.path.normpath(identity.lstrip('/'))
     key_dir = _keystore.get_keystore_enclaves_dir(keystore_path).joinpath(relative_path)
+    if not key_dir.joinpath('cert.pem').is_file():
+        raise sros2.errors.EnclaveNotFoundError(identity, keystore_path)
     permissions_path = key_dir.joinpath('permissions.xml')
     create_permission_file(permissions_path, _utilities.domain_id(), policy_element)
 

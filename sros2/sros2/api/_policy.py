@@ -16,6 +16,7 @@ from copy import deepcopy
 
 from lxml import etree
 
+import sros2.errors
 from sros2.policy import load_policy
 
 
@@ -28,7 +29,7 @@ def get_policy_from_tree(name, policy_tree):
     enclave_element = policy_tree.find(
         path=f'enclaves/enclave[@path="{name}"]')
     if enclave_element is None:
-        raise RuntimeError(f'unable to find enclave "{name}"')
+        raise sros2.errors.EnclaveNotInPolicyError(name)
     enclaves_element = etree.Element('enclaves')
     enclaves_element.append(deepcopy(enclave_element))
     policy_element = etree.Element('policy')

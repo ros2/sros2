@@ -34,8 +34,10 @@ def create_enclave(keystore_path: pathlib.Path, identity: str) -> None:
     if not _keystore.is_valid_keystore(keystore_path):
         raise sros2.errors.InvalidKeystoreError(keystore_path)
 
-    if not _is_enclave_name_valid(identity):
-        raise sros2.errors.InvalidEnclaveNameError(identity)
+    try:
+        validate_namespace(identity)
+    except InvalidNamespaceException as e:
+        raise sros2.errors.InvalidEnclaveNameError(identity, _invalid_name_reason(e)) from e
 
     relative_path = os.path.normpath(identity.lstrip('/'))
     key_dir = _keystore.get_keystore_enclaves_dir(keystore_path).joinpath(relative_path)
@@ -120,9 +122,16 @@ def _is_enclave_name_valid(name: str) -> bool:
     #   Related with https://github.com/ros2/rclpy/issues/528.
     try:
         return validate_namespace(name)
-    except InvalidNamespaceException as e:
-        print(e)
+    except InvalidNamespaceException:
         return False
+
+
+def _invalid_name_reason(error: InvalidNamespaceException) -> str:
+    # The first line is "Invalid namespace: namespace <reason>:"; the next lines point at the
+    # wrong character.
+    reason = str(error).splitlines()[0]
+    reason = reason.removeprefix('Invalid namespace: ').removeprefix('namespace ').rstrip(':')
+    return f'the name {reason}'
 
 
 def _create_key_and_cert(

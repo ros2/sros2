@@ -23,6 +23,7 @@ from lxml import etree
 from ros2cli.node.strategy import add_arguments as add_strategy_node_arguments
 from ros2cli.node.strategy import NodeStrategy
 
+import sros2.errors
 from sros2.policy import (
     dump_policy,
     load_policy,
@@ -112,7 +113,11 @@ class GeneratePolicyVerb(VerbExtension):
             permissions.append(permission)
 
     def main(self, *, args) -> int:
-        policy = self.get_policy(args.POLICY_FILE_PATH)
+        try:
+            policy = self.get_policy(args.POLICY_FILE_PATH)
+        except sros2.errors.SROS2Error as e:
+            print(f'Unable to generate policy: {e}', file=sys.stderr)
+            return 1
         with NodeStrategy(args) as node:
             node_names = _get_node_names(node=node, include_hidden_nodes=False)
 
