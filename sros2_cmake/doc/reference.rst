@@ -108,8 +108,8 @@ Use ``colcon build --event-handlers console_cohesion+`` to see them.
 ``CMake Warning ... policy file '<file>' doesn't exist, skipping..``
    ``POLICY_FILE`` doesn't point to a file (for example, a relative path). The command runs without ``-p``.
 
-``CMake Warning ... Failed to generate security artifacts: <error>``
-   The command failed; ``<error>`` is what it printed on stderr. The configure step, and the build, continue.
+``CMake Error ... Failed to generate security artifacts (exit code <code>): <error>``
+   The command failed; ``<error>`` is what it printed on stderr. The configure step, and the build, fail.
 
 Variables left in the calling scope
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
