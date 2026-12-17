@@ -17,7 +17,6 @@ In ``CMakeLists.txt``:
 .. code-block:: cmake
 
    find_package(sros2_cmake REQUIRED)
-   # ... the rest of the file, including ament_package() ...
    sros2_generate_artifacts(ENCLAVES <enclave> [<enclave> ...])
 
 ``sros2_generate_artifacts()``
@@ -41,19 +40,18 @@ See the `sros2 reference <https://docs.ros.org/en/rolling/p/sros2/user_docs/refe
 Arguments and variables
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-``ENCLAVES`` (macro argument)
+``ENCLAVES`` (function argument)
    Enclave names to create, for example ``/my_robot/talker``. Each name must be absolute.
    Optional if ``POLICY_FILE`` names the enclaves.
 
 ``SECURITY`` (CMake variable)
-   If it is not set or is false, the macro prints ``Not generating security files`` and calls ``return()``,
-   which ends the ``CMakeLists.txt`` that called the macro. Call the macro at the end of the file.
+   If it is not set or is false, the function prints ``Not generating security files`` and does nothing else.
    Usually given with ``--cmake-args -DSECURITY=ON``. It is kept in the CMake cache.
 
 ``POLICY_FILE`` (CMake variable)
    Policy file passed to ``generate_artifacts`` with ``-p``. Use an absolute path,
    for example ``${CMAKE_CURRENT_SOURCE_DIR}/security/my.policy.xml``. If the file doesn't exist,
-   the macro prints a warning and goes on without a policy.
+   the function prints a warning and goes on without a policy.
 
 ``ROS_SECURITY_KEYSTORE`` (environment variable, read when CMake runs)
    Directory of the keystore. If it is not set, the keystore is ``${CMAKE_INSTALL_PREFIX}/ros2_security/keystore``.
@@ -96,8 +94,8 @@ Use ``colcon build --event-handlers console_cohesion+`` to see them.
 ``-- Not generating security files``
    ``SECURITY`` is not set. Nothing is generated.
 
-``-- Executing: <ros2>;security;generate_artifacts;-k;<keystore>;-e;<enclaves>;-p;<policy>``
-   The command that is run, as a CMake list.
+``-- Executing: <ros2> security generate_artifacts -k <keystore> -e <enclaves> -p <policy>``
+   The command that is run.
 
 ``<keystore> is not a valid keystore, creating new keystore``
    Printed by ``ros2 security`` when the keystore doesn't exist yet.
@@ -108,20 +106,25 @@ Use ``colcon build --event-handlers console_cohesion+`` to see them.
 ``CMake Warning ... policy file '<file>' doesn't exist, skipping..``
    ``POLICY_FILE`` doesn't point to a file (for example, a relative path). The command runs without ``-p``.
 
+``CMake Warning ... Failed to generate security artifacts: the 'ros2' executable was not found. ...``
+   ``ros2`` is not on the ``PATH`` and ``SROS2_CMAKE_ROS2_EXECUTABLE`` is not set. Nothing is generated.
+
 ``CMake Warning ... Failed to generate security artifacts: <error>``
    The command failed; ``<error>`` is what it printed on stderr. The configure step, and the build, continue.
 
-Variables left in the calling scope
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+Variables
+^^^^^^^^^
 
-Because it is a macro, the variables it uses stay defined in the ``CMakeLists.txt`` that called it:
-``PROGRAM`` (the ``ros2`` executable, also cached by ``find_program``), ``SECURITY_KEYSTORE``,
-``generate_artifacts_command``, ``nb_enclaves``, ``policy`` and ``GENERATE_ARTIFACTS_RESULT`` / ``GENERATE_ARTIFACTS_ERROR``.
-If the calling project already uses a variable named ``PROGRAM``, the macro runs that value instead of ``ros2``.
+``sros2_generate_artifacts()`` is a function, so the variables it uses are not visible in the ``CMakeLists.txt`` that calls it.
+It only sets one cache variable:
+
+``SROS2_CMAKE_ROS2_EXECUTABLE``
+   The ``ros2`` executable, found with ``find_program()`` the first time the function runs with ``SECURITY`` set.
+   Set it to use another ``ros2``.
 
 Package variable
 ----------------
 
 ``DEFAULT_KEYSTORE``
    Set by ``find_package(sros2_cmake)`` to ``${CMAKE_INSTALL_PREFIX}/ros2_security/keystore``.
-   The macro uses it when ``ROS_SECURITY_KEYSTORE`` is not set.
+   The function uses it when ``ROS_SECURITY_KEYSTORE`` is not set.
