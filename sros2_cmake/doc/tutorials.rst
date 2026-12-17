@@ -29,7 +29,7 @@ plus what every node needs (``rosout``, ``parameter_events`` and its parameter s
 .. literalinclude:: examples/secure_chatter/security/chatter.policy.xml
    :language: xml
 
-The macro reads the policy file from the CMake variable ``POLICY_FILE``.
+The function reads the policy file from the CMake variable ``POLICY_FILE``.
 Set it in ``CMakeLists.txt`` before the call, with an absolute path:
 
 .. code-block:: cmake
@@ -52,7 +52,7 @@ With the policy, the command gets a ``-p`` argument:
 
    $ colcon build --packages-select secure_chatter --cmake-args -DSECURITY=ON --event-handlers console_cohesion+
    ...
-   -- Executing: /opt/ros/rolling/bin/ros2;security;generate_artifacts;-k;~/ws/install/secure_chatter/ros2_security/keystore;-e;/secure_chatter/talker;/secure_chatter/listener;-p;~/ws/src/secure_chatter/security/chatter.policy.xml
+   -- Executing: /opt/ros/rolling/bin/ros2 security generate_artifacts -k ~/ws/install/secure_chatter/ros2_security/keystore -e /secure_chatter/talker /secure_chatter/listener -p ~/ws/src/secure_chatter/security/chatter.policy.xml
    ~/ws/install/secure_chatter/ros2_security/keystore is not a valid keystore, creating new keystore
    -- artifacts generated successfully
 
@@ -113,7 +113,7 @@ By default the keystore is written to ``<install prefix>/ros2_security/keystore`
 
   .. code-block:: text
 
-     -- Executing: /opt/ros/rolling/bin/ros2;security;generate_artifacts;-k;~/ws/install/ros2_security/keystore;-e;/secure_chatter/talker;/secure_chatter/listener;-p;~/ws/src/secure_chatter/security/chatter.policy.xml
+     -- Executing: /opt/ros/rolling/bin/ros2 security generate_artifacts -k ~/ws/install/ros2_security/keystore -e /secure_chatter/talker /secure_chatter/listener -p ~/ws/src/secure_chatter/security/chatter.policy.xml
 
 The keystore is written while CMake configures the package, directly in the install prefix:
 it is not part of the files installed by ``make install``.
@@ -125,7 +125,7 @@ This is how several packages can add their enclaves to one keystore:
 
    $ ROS_SECURITY_KEYSTORE=~/keystores/chatter colcon build --packages-select secure_chatter --cmake-force-configure --event-handlers console_cohesion+
    ...
-   -- Executing: /opt/ros/rolling/bin/ros2;security;generate_artifacts;-k;~/keystores/chatter;-e;/secure_chatter/talker;/secure_chatter/listener;-p;~/ws/src/secure_chatter/security/chatter.policy.xml
+   -- Executing: /opt/ros/rolling/bin/ros2 security generate_artifacts -k ~/keystores/chatter -e /secure_chatter/talker /secure_chatter/listener -p ~/ws/src/secure_chatter/security/chatter.policy.xml
    ~/keystores/chatter is not a valid keystore, creating new keystore
    -- artifacts generated successfully
 
@@ -135,7 +135,7 @@ the build then writes into that keystore.
 When the keystore is regenerated
 --------------------------------
 
-The macro runs ``ros2 security generate_artifacts`` when CMake configures the package, not on every build.
+The function runs ``ros2 security generate_artifacts`` when CMake configures the package, not on every build.
 colcon configures a package the first time it builds it, when its ``CMakeLists.txt`` changes,
 when the ``--cmake-args`` change, and with ``--cmake-force-configure``.
 A second build with the same arguments doesn't run the command again:
@@ -156,7 +156,7 @@ So:
 
    $ colcon build --packages-select secure_chatter --cmake-force-configure --event-handlers console_cohesion+
    ...
-   -- Executing: /opt/ros/rolling/bin/ros2;security;generate_artifacts;-k;~/ws/install/secure_chatter/ros2_security/keystore;-e;/secure_chatter/talker;/secure_chatter/listener;-p;~/ws/src/secure_chatter/security/chatter.policy.xml
+   -- Executing: /opt/ros/rolling/bin/ros2 security generate_artifacts -k ~/ws/install/secure_chatter/ros2_security/keystore -e /secure_chatter/talker /secure_chatter/listener -p ~/ws/src/secure_chatter/security/chatter.policy.xml
    -- artifacts generated successfully
 
 Running it again on an existing keystore keeps the certificate authority and the enclave keys and certificates,
@@ -169,12 +169,12 @@ To turn it off again, pass ``-DSECURITY=OFF``.
 When the generation fails
 -------------------------
 
-If ``ros2 security generate_artifacts`` fails, the macro prints a CMake warning and the build goes on.
+If ``ros2 security generate_artifacts`` fails, the function prints a CMake warning and the build goes on.
 For example, with a relative enclave name (``secure_chatter/listener`` instead of ``/secure_chatter/listener``):
 
 .. code-block:: text
 
-   -- Executing: /opt/ros/rolling/bin/ros2;security;generate_artifacts;-k;~/ws/install/secure_chatter/ros2_security/keystore;-e;/secure_chatter/talker;secure_chatter/listener;-p;~/ws/src/secure_chatter/security/chatter.policy.xml
+   -- Executing: /opt/ros/rolling/bin/ros2 security generate_artifacts -k ~/ws/install/secure_chatter/ros2_security/keystore -e /secure_chatter/talker secure_chatter/listener -p ~/ws/src/secure_chatter/security/chatter.policy.xml
    Invalid namespace: namespace must be absolute, it must lead with a '/':
      'secure_chatter/listener'
       ^

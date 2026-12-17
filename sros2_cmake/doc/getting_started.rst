@@ -1,17 +1,17 @@
 Getting started
 ===============
 
-``sros2_cmake`` provides one CMake macro, ``sros2_generate_artifacts()``.
+``sros2_cmake`` provides one CMake function, ``sros2_generate_artifacts()``.
 It creates a ROS 2 security keystore and the enclaves your package needs while the package is built,
 so nobody has to run ``ros2 security`` by hand before starting the nodes.
 
-The macro only calls ``ros2 security generate_artifacts`` for you.
+The function only calls ``ros2 security generate_artifacts`` for you.
 For what a keystore, an enclave and a policy are, and for the security environment variables,
 see the `sros2 documentation <https://docs.ros.org/en/rolling/p/sros2/>`__.
 
 .. image:: images/build_flow.png
    :width: 75%
-   :alt: colcon build runs CMake, which calls sros2_generate_artifacts. If SECURITY is set, the macro runs ros2 security generate_artifacts and writes the keystore. The nodes use it at run time.
+   :alt: colcon build runs CMake, which calls sros2_generate_artifacts. If SECURITY is set, the function runs ros2 security generate_artifacts and writes the keystore. The nodes use it at run time.
 
 Nothing happens unless the CMake variable ``SECURITY`` is set, so a normal build of the package doesn't need any of this.
 
@@ -60,32 +60,19 @@ Create it in a workspace:
 
    install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 
-   ament_package()
-
-   # Keep this call at the end of the file (see below).
    sros2_generate_artifacts(ENCLAVES /secure_chatter/talker /secure_chatter/listener)
+
+   ament_package()
 
 ``ENCLAVES`` lists the enclave names.
 They are absolute names, like ROS namespaces.
 Several nodes or processes can share an enclave, and all the nodes in one process use the same enclave.
 
-.. note::
-
-   Put the ``sros2_generate_artifacts()`` call at the end of ``CMakeLists.txt``, after ``ament_package()``.
-   It is a macro, and when ``SECURITY`` is not set it calls ``return()``, which ends the ``CMakeLists.txt`` that called it.
-   Anything written after the call is then skipped. For example, with the call before ``install()`` and ``ament_package()``,
-   a build without ``SECURITY`` installs nothing and the package can't be found:
-
-   .. code-block:: console
-
-      $ ros2 pkg prefix secure_chatter
-      Package 'secure_chatter' not found
-
 Build it with ``SECURITY`` set
 ------------------------------
 
 Pass ``-DSECURITY=ON`` to CMake.
-Add ``--event-handlers console_cohesion+`` to see what the macro does, because colcon hides the CMake output:
+Add ``--event-handlers console_cohesion+`` to see what the function does, because colcon hides the CMake output:
 
 .. code-block:: console
 
@@ -93,14 +80,14 @@ Add ``--event-handlers console_cohesion+`` to see what the macro does, because c
    $ colcon build --packages-select secure_chatter --cmake-args -DSECURITY=ON --event-handlers console_cohesion+
    ...
    -- Found sros2_cmake: 0.17.1 (/opt/ros/rolling/share/sros2_cmake/cmake)
-   -- Executing: /opt/ros/rolling/bin/ros2;security;generate_artifacts;-k;~/ws/install/secure_chatter/ros2_security/keystore;-e;/secure_chatter/talker;/secure_chatter/listener
+   -- Executing: /opt/ros/rolling/bin/ros2 security generate_artifacts -k ~/ws/install/secure_chatter/ros2_security/keystore -e /secure_chatter/talker /secure_chatter/listener
    ~/ws/install/secure_chatter/ros2_security/keystore is not a valid keystore, creating new keystore
    -- artifacts generated successfully
    -- Configuring done (0.7s)
    ...
    Summary: 1 package finished [0.87s]
 
-The ``Executing`` line is the ``ros2 security generate_artifacts`` command, printed as a CMake list (``;`` between the arguments).
+The ``Executing`` line is the ``ros2 security generate_artifacts`` command that is run.
 The keystore is created in ``ros2_security/keystore`` under the install prefix of the package:
 
 .. code-block:: console
@@ -140,7 +127,7 @@ The keystore is created in ``ros2_security/keystore`` under the install prefix o
 Without a policy file, each enclave gets permissions that allow every topic and service.
 :doc:`tutorials` shows how to restrict them.
 
-Without ``SECURITY``, the macro only prints one line and no keystore is created:
+Without ``SECURITY``, the function only prints one line and no keystore is created:
 
 .. code-block:: console
 
@@ -191,4 +178,4 @@ Next steps
 
 * :doc:`tutorials`: restrict what each enclave can do with a policy file, choose where the keystore goes,
   regenerate it, and use it from tests.
-* :doc:`reference`: the macro arguments and variables, and the messages it prints.
+* :doc:`reference`: the function arguments and variables, and the messages it prints.
