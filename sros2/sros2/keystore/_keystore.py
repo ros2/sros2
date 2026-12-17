@@ -40,6 +40,8 @@ def create_keystore(keystore_path: pathlib.Path) -> None:
             keystore_path.joinpath(_KS_PRIVATE),
             keystore_path.joinpath(_KS_ENCLAVES)):
         path.mkdir(parents=True, exist_ok=True)
+    # Only the owner may list or read the CA private keys.
+    keystore_path.joinpath(_KS_PRIVATE).chmod(0o700)
 
     keystore_ca_cert_path = keystore_path.joinpath(_KS_PUBLIC, 'ca.cert.pem')
     keystore_ca_key_path = keystore_path.joinpath(_KS_PRIVATE, 'ca.key.pem')

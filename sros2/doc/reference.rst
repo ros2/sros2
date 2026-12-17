@@ -83,6 +83,7 @@ Keystore layout
 ``private/ca.key.pem``
    Private key of the CA.
    Keep it secret.
+   The ``private/`` directory is created with mode ``700`` and the key with mode ``600``.
 
 ``private/identity_ca.key.pem``, ``private/permissions_ca.key.pem``
    Links to ``ca.key.pem``.
@@ -97,7 +98,7 @@ Keystore layout
    Certificate of the enclave, with ``CN=<name>``, valid for ten years.
 
 ``enclaves/<name>/key.pem``
-   Private key of the enclave.
+   Private key of the enclave, created with mode ``600``.
 
 ``enclaves/<name>/permissions.xml``
    What the enclave may do, as DDS permissions.
