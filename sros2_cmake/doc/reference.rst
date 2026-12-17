@@ -51,9 +51,8 @@ Arguments and variables
    Usually given with ``--cmake-args -DSECURITY=ON``. It is kept in the CMake cache.
 
 ``POLICY_FILE`` (CMake variable)
-   Policy file passed to ``generate_artifacts`` with ``-p``. Use an absolute path,
-   for example ``${CMAKE_CURRENT_SOURCE_DIR}/security/my.policy.xml``. If the file doesn't exist,
-   the macro prints a warning and goes on without a policy.
+   Policy file passed to ``generate_artifacts`` with ``-p``. A relative path is relative to the directory of the
+   ``CMakeLists.txt`` that calls the macro. If the file doesn't exist, the configure step fails.
 
 ``ROS_SECURITY_KEYSTORE`` (environment variable, read when CMake runs)
    Directory of the keystore. If it is not set, the keystore is ``${CMAKE_INSTALL_PREFIX}/ros2_security/keystore``.
@@ -84,7 +83,8 @@ When it runs
 
 Only when CMake configures the package: on the first build, when ``CMakeLists.txt`` or the CMake arguments change,
 and with ``colcon build --cmake-force-configure``.
-Changing only the policy file, or deleting the keystore, has no effect until the next configure.
+CMake also configures the package again, on the next build, when the policy file or a file it includes changes,
+or when the keystore's ``enclaves/governance.p7s`` or the ``permissions.p7s`` of an enclave in ``ENCLAVES`` is deleted.
 Running it on an existing keystore keeps the certificate authority and the enclave keys and certificates.
 
 Messages
@@ -105,8 +105,8 @@ Use ``colcon build --event-handlers console_cohesion+`` to see them.
 ``-- artifacts generated successfully``
    The command succeeded.
 
-``CMake Warning ... policy file '<file>' doesn't exist, skipping..``
-   ``POLICY_FILE`` doesn't point to a file (for example, a relative path). The command runs without ``-p``.
+``CMake Error ... policy file '<file>' doesn't exist (looked for '<path>')``
+   ``POLICY_FILE`` doesn't point to a file. ``<path>`` is the absolute path that was checked. The configure step fails.
 
 ``CMake Warning ... Failed to generate security artifacts: <error>``
    The command failed; ``<error>`` is what it printed on stderr. The configure step, and the build, continue.

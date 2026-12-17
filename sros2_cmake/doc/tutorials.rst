@@ -30,21 +30,26 @@ plus what every node needs (``rosout``, ``parameter_events`` and its parameter s
    :language: xml
 
 The macro reads the policy file from the CMake variable ``POLICY_FILE``.
-Set it in ``CMakeLists.txt`` before the call, with an absolute path:
+Set it in ``CMakeLists.txt`` before the call:
 
 .. code-block:: cmake
 
    set(POLICY_FILE "${CMAKE_CURRENT_SOURCE_DIR}/security/chatter.policy.xml")
    sros2_generate_artifacts(ENCLAVES /secure_chatter/talker /secure_chatter/listener)
 
-You can also pass it with ``--cmake-args -DPOLICY_FILE=<absolute path>``.
-A relative path is not resolved against the package source directory,
-so ``-DPOLICY_FILE=security/chatter.policy.xml`` is skipped with a warning and the default permissions are used:
+You can also pass it with ``--cmake-args -DPOLICY_FILE=security/chatter.policy.xml``.
+A relative path is relative to the directory of the ``CMakeLists.txt`` that calls the macro.
+If the file doesn't exist, the configure step fails, so the permissions are never generated without the policy you asked for:
 
-.. code-block:: text
+.. code-block:: console
 
-   CMake Warning at /opt/ros/rolling/share/sros2_cmake/cmake/sros2_generate_artifacts.cmake:48 (message):
-     policy file 'security/chatter.policy.xml' doesn't exist, skipping..
+   $ colcon build --packages-select secure_chatter --cmake-args -DPOLICY_FILE=security/missing.policy.xml --event-handlers console_cohesion+
+   ...
+   CMake Error at /opt/ros/rolling/share/sros2_cmake/cmake/sros2_generate_artifacts.cmake:47 (message):
+     policy file 'security/missing.policy.xml' doesn't exist (looked for
+     '~/ws/src/secure_chatter/security/missing.policy.xml')
+   ...
+   Failed   <<< secure_chatter [0.26s, exited with code 1]
 
 With the policy, the command gets a ``-p`` argument:
 
@@ -146,11 +151,29 @@ A second build with the same arguments doesn't run the command again:
    ...
    Summary: 1 package finished [0.61s]
 
-So:
+The macro also tells CMake to configure the package again when one of these files changes or disappears:
 
-* Editing only the policy file doesn't update the permissions. Rebuild with ``--cmake-force-configure``.
-* If you delete the keystore, a normal build doesn't create it again. Use ``--cmake-force-configure``,
-  or delete the package's build directory.
+* the policy file and the files it includes with ``xi:include``;
+* ``enclaves/governance.p7s`` in the keystore, and the ``permissions.p7s`` of each enclave in ``ENCLAVES``.
+
+So editing the policy, or deleting the keystore, regenerates the artifacts on the next build.
+Here the listener's policy also allows ``news``:
+
+.. code-block:: console
+
+   $ colcon build --packages-select secure_chatter --cmake-args -DSECURITY=ON --event-handlers console_cohesion+
+   ...
+   -- Executing: /opt/ros/rolling/bin/ros2;security;generate_artifacts;-k;~/ws/install/secure_chatter/ros2_security/keystore;-e;/secure_chatter/talker;/secure_chatter/listener;-p;~/ws/src/secure_chatter/security/chatter.policy.xml
+   -- artifacts generated successfully
+   ...
+   $ grep -o 'rt/[a-z_]*' install/secure_chatter/ros2_security/keystore/enclaves/secure_chatter/listener/permissions.xml | sort -u
+   rt/chatter
+   rt/news
+   rt/parameter_events
+   rt/rosout
+
+Other changes, like a different ``ROS_DOMAIN_ID`` or ``ROS_SECURITY_KEYSTORE`` in the environment,
+are not tracked. Use ``--cmake-force-configure`` for those:
 
 .. code-block:: console
 

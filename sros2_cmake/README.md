@@ -22,7 +22,7 @@ Macro definition:
     # ROS_SECURITY_KEYSTORE (env variable) the location of the keystore
     #   (default: <install prefix>/ros2_security/keystore)
     # POLICY_FILE (cmake arg) if defined, will generate security artifacts for each enclave defined in the policy file.
-    #   Use an absolute path.
+    #   A relative path is relative to the calling CMakeLists.txt; a missing file is an error.
 ```
 
 See the [sros2_cmake documentation](https://docs.ros.org/en/rolling/p/sros2_cmake/) for a complete example.
