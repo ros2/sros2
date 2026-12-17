@@ -125,10 +125,16 @@ def write_key(
     serialization_format=serialization.PrivateFormat.PKCS8,
     encryption_algorithm=serialization.NoEncryption()
 ) -> None:
-    key_path.write_bytes(key.private_bytes(
-        encoding=encoding,
-        format=serialization_format,
-        encryption_algorithm=encryption_algorithm))
+    # Private keys must only be readable by their owner, whatever the umask is.
+    fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'wb') as key_file:
+        # The mode passed to os.open() is not applied to a file that already exists.
+        if hasattr(os, 'fchmod'):
+            os.fchmod(key_file.fileno(), 0o600)
+        key_file.write(key.private_bytes(
+            encoding=encoding,
+            format=serialization_format,
+            encryption_algorithm=encryption_algorithm))
 
 
 def write_cert(cert, cert_path: pathlib.Path, *, encoding=serialization.Encoding.PEM) -> None:

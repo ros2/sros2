@@ -58,7 +58,8 @@ After ``create_keystore`` and two ``create_enclave`` calls, the keystore looks l
    :alt: The keystore CA signs the enclave certificates, the permissions and the governance file
 
 The private CA key can create new identities and change what any of them may do.
-Keep ``private/`` only on the machine where you create enclaves, and make sure other users can't read it.
+Keep ``private/`` only on the machine where you create enclaves.
+``ros2 security`` creates ``private/`` readable only by its owner (mode ``700``), and every private key, including the enclaves' ``key.pem``, with mode ``600``.
 
 Restrict topics with a policy
 -----------------------------
