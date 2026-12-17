@@ -56,7 +56,10 @@ macro(sros2_generate_artifacts)
     ERROR_VARIABLE GENERATE_ARTIFACTS_ERROR
   )
   if(NOT ${GENERATE_ARTIFACTS_RESULT} EQUAL 0)
-    message(WARNING "Failed to generate security artifacts: ${GENERATE_ARTIFACTS_ERROR}")
+    # SECURITY is on, so the package needs these artifacts: don't let the build succeed without them.
+    message(FATAL_ERROR
+      "Failed to generate security artifacts (exit code ${GENERATE_ARTIFACTS_RESULT}): "
+      "${GENERATE_ARTIFACTS_ERROR}")
   else()
     message(STATUS "artifacts generated successfully")
   endif()

@@ -169,27 +169,29 @@ To turn it off again, pass ``-DSECURITY=OFF``.
 When the generation fails
 -------------------------
 
-If ``ros2 security generate_artifacts`` fails, the macro prints a CMake warning and the build goes on.
+If ``ros2 security generate_artifacts`` fails, the configure step fails, and so does the build.
+The error message includes what the command printed on stderr.
 For example, with a relative enclave name (``secure_chatter/listener`` instead of ``/secure_chatter/listener``):
 
 .. code-block:: text
 
    -- Executing: /opt/ros/rolling/bin/ros2;security;generate_artifacts;-k;~/ws/install/secure_chatter/ros2_security/keystore;-e;/secure_chatter/talker;secure_chatter/listener;-p;~/ws/src/secure_chatter/security/chatter.policy.xml
+   ~/ws/install/secure_chatter/ros2_security/keystore is not a valid keystore, creating new keystore
    Invalid namespace: namespace must be absolute, it must lead with a '/':
      'secure_chatter/listener'
       ^
-   CMake Warning at /opt/ros/rolling/share/sros2_cmake/cmake/sros2_generate_artifacts.cmake:59 (message):
-     Failed to generate security artifacts: Unable to generate artifacts:
-     'secure_chatter/listener' is not a valid enclave name
-
+   CMake Error at /opt/ros/rolling/share/sros2_cmake/cmake/sros2_generate_artifacts.cmake:60 (message):
+     Failed to generate security artifacts (exit code 1): Unable to generate
+     artifacts: 'secure_chatter/listener' is not a valid enclave name
    Call Stack (most recent call first):
      CMakeLists.txt:22 (sros2_generate_artifacts)
+   -- Configuring incomplete, errors occurred!
+   ...
+   Failed   <<< secure_chatter [0.73s, exited with code 1]
+   Summary: 0 packages finished [0.83s]
 
-   -- Configuring done (0.5s)
-   Summary: 1 package finished [0.61s]
-
-colcon reports the package as finished, so look for ``Failed to generate security artifacts``
-in the output (or in ``log/latest_build/secure_chatter/stderr.log``) when the nodes don't find their enclaves.
+Fix the arguments and build again.
+The keystore may already have been created before the error, as here; the next successful run completes it.
 
 Use the keystore in tests
 -------------------------
