@@ -1,0 +1,6 @@
+<launch>
+  <set_env name="ROS_SECURITY_ENABLE" value="true"/>
+  <set_env name="ROS_SECURITY_STRATEGY" value="Enforce"/>
+  <node pkg="demo_nodes_py" exec="talker" output="screen" ros_args="--enclave /talker_listener/talker"/>
+  <node pkg="demo_nodes_py" exec="listener" output="screen" ros_args="--enclave /talker_listener/listener"/>
+</launch>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<profile>
+  <topics publish="ALLOW">
+    <topic>rosout</topic>
+    <topic>parameter_events</topic>
+  </topics>
+  <services reply="ALLOW">
+    <service>~/*</service>
+  </services>
+</profile>
