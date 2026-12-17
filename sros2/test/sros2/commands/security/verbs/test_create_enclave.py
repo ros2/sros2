@@ -113,6 +113,46 @@ def test_create_enclave_twice(tmp_path):
         argv=['security', 'create_enclave', str(keystore_dir), '/test_enclave']) == 0
 
 
+def test_create_enclave_again_keeps_permissions(tmp_path, capsys, test_policy_dir):
+    keystore_dir = tmp_path
+    sros2.keystore.create_keystore(keystore_dir)
+    identity = '/talker_listener/talker'
+    assert cli.main(argv=['security', 'create_enclave', str(keystore_dir), identity]) == 0
+    assert cli.main(argv=[
+        'security', 'create_permission', str(keystore_dir), identity,
+        str(test_policy_dir / 'sample.policy.xml')]) == 0
+    enclave_dir = keystore_dir / 'enclaves' / 'talker_listener' / 'talker'
+    files = ('cert.pem', 'key.pem', 'permissions.xml', 'permissions.p7s')
+    before = {name: (enclave_dir / name).read_bytes() for name in files}
+
+    capsys.readouterr()
+    assert cli.main(argv=['security', 'create_enclave', str(keystore_dir), identity]) == 0
+
+    assert capsys.readouterr().out.strip() == (
+        f"Enclave '{identity}' already exists, keeping its permissions")
+    assert {name: (enclave_dir / name).read_bytes() for name in files} == before
+
+
+def test_create_enclave_new_certificate_gets_new_permissions(tmp_path, test_policy_dir):
+    keystore_dir = tmp_path
+    sros2.keystore.create_keystore(keystore_dir)
+    identity = '/talker_listener/talker'
+    assert cli.main(argv=['security', 'create_enclave', str(keystore_dir), identity]) == 0
+    assert cli.main(argv=[
+        'security', 'create_permission', str(keystore_dir), identity,
+        str(test_policy_dir / 'sample.policy.xml')]) == 0
+    enclave_dir = keystore_dir / 'enclaves' / 'talker_listener' / 'talker'
+    policy_permissions = (enclave_dir / 'permissions.xml').read_bytes()
+
+    # Without its certificate the enclave gets a new identity, so its permissions are written
+    # again for that certificate, with the default rules.
+    (enclave_dir / 'cert.pem').unlink()
+    assert cli.main(argv=['security', 'create_enclave', str(keystore_dir), identity]) == 0
+
+    assert (enclave_dir / 'cert.pem').is_file()
+    assert (enclave_dir / 'permissions.xml').read_bytes() != policy_permissions
+
+
 def test_cert_pem(enclave_keys_dir):
     cert = _utilities.load_cert(enclave_keys_dir / 'cert.pem')
     check_common_name(cert.subject, u'/test_enclave')

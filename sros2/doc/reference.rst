@@ -16,7 +16,9 @@ Every command exits with code 0 on success and 1 on error, and prints nothing wh
 ``create_enclave ROOT NAME``
    Create the enclave ``NAME`` in the keystore ``ROOT``: a key, a certificate signed by the keystore CA, and permissions that allow every topic, service and action.
    ``NAME`` must be an absolute namespace, such as ``/talker_listener/talker``.
-   If the enclave exists, its key and certificate are kept, but its permissions go back to allowing everything, replacing any written from a policy.
+   If the enclave exists, its key, certificate and permissions are kept, and it prints ``Enclave 'NAME' already exists, keeping its permissions``.
+   To give it the default permissions again, delete its ``permissions.xml`` and ``permissions.p7s`` first.
+   If the enclave has no certificate or key, it gets new ones and default permissions written for them.
 
 ``create_permission ROOT NAME POLICY_FILE_PATH``
    Write and sign the permissions of the existing enclave ``NAME`` from the ``<enclave path="NAME">`` element of a policy file.

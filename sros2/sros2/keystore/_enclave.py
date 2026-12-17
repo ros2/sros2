@@ -67,7 +67,8 @@ def create_enclave(keystore_path: pathlib.Path, identity: str) -> None:
     # Only create certs/keys if they don't already exist
     cert_path = key_dir.joinpath('cert.pem')
     key_path = key_dir.joinpath('key.pem')
-    if not cert_path.is_file() or not key_path.is_file():
+    new_identity = not cert_path.is_file() or not key_path.is_file()
+    if new_identity:
         _create_key_and_cert(
             keystore_identity_ca_cert_path,
             keystore_identity_ca_key_path,
@@ -76,6 +77,14 @@ def create_enclave(keystore_path: pathlib.Path, identity: str) -> None:
             key_path
         )
 
+    # Keep the permissions of an existing enclave, which may come from a policy.
+    # They are only valid for the certificate they were written for.
+    permissions_path = key_dir.joinpath('permissions.xml')
+    signed_permissions_path = key_dir.joinpath('permissions.p7s')
+    if not new_identity and permissions_path.is_file() and signed_permissions_path.is_file():
+        print(f"Enclave '{identity}' already exists, keeping its permissions")
+        return
+
     # create a wildcard permissions file for this node which can be overridden
     # later using a policy if desired
     policy_file_path = get_policy_default('policy.xml')
@@ -83,10 +92,8 @@ def create_enclave(keystore_path: pathlib.Path, identity: str) -> None:
     enclave_element = policy_element.find('enclaves/enclave')
     enclave_element.attrib['path'] = identity
 
-    permissions_path = key_dir.joinpath('permissions.xml')
     _permission.create_permission_file(permissions_path, _utilities.domain_id(), policy_element)
 
-    signed_permissions_path = key_dir.joinpath('permissions.p7s')
     keystore_permissions_ca_cert_path = _keystore.get_keystore_public_dir(
         keystore_path).joinpath('permissions_ca.cert.pem')
     keystore_permissions_ca_key_path = _keystore.get_keystore_private_dir(
