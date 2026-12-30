@@ -1,4 +1,4 @@
-# Testing on Windows 10 (Tested with Fast-RTPS only)
+# Testing on Windows 10 (Tested with Fast DDS only)
 
 ## Installation
 
@@ -14,7 +14,7 @@ Please follow [these instructions](https://docs.ros.org/en/rolling/Installation/
 
 To build the ROS 2 code with security extensions, call:
 ```bat
-colcon build --cmake-args -DSECURITY=ON --packages-select fastdds rmw_fastrtps_cpp
+colcon build --cmake-args -DSECURITY=ON --packages-select fastdds rmw_fastdds_cpp
 ```
 
 ### Install OpenSSL
@@ -88,7 +88,7 @@ ROS 2 allows you to [change DDS implementation at runtime](https://docs.ros.org/
 This demo can be run with FastDDS / CycloneDDS / ConnextDDS by setting the `RMW_IMPLEMENTATION` variable, e.g.:
 
 ```bat
-set RMW_IMPLEMENTATION=rmw_fastrtps_cpp  # or
+set RMW_IMPLEMENTATION=rmw_fastdds_cpp  # or
 set RMW_IMPLEMENTATION=rmw_cyclonedds_cpp  # or
 set RMW_IMPLEMENTATION=rmw_connextdds
 ```

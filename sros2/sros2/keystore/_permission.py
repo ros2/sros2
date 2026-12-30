@@ -31,6 +31,7 @@ from . import _keystore
 _RMW_WITH_ROS_GRAPH_INFO_TOPIC = (
     'rmw_connextdds',
     'rmw_cyclonedds_cpp',
+    'rmw_fastdds_cpp',
     'rmw_fastrtps_cpp',
 )
 

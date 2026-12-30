@@ -21,9 +21,9 @@ sudo apt update && sudo apt install libssl-dev
 
 First install ROS 2 from source following [these instructions](https://docs.ros.org/en/rolling/Installation/Ubuntu-Development-Setup.html).
 
-Note: Fast-RTPS requires an additional CMake flag to build the security plugins so the colcon invocation needs to be modified to pass:
+Note: Fast DDS requires an additional CMake flag to build the security plugins so the colcon invocation needs to be modified to pass:
 ```bash
-colcon build --symlink-install --cmake-args -DSECURITY=ON --packages-select fastdds rmw_fastrtps_cpp
+colcon build --symlink-install --cmake-args -DSECURITY=ON --packages-select fastdds rmw_fastdds_cpp
 ```
 
 ### Additional configuration for RTI Connext
@@ -89,7 +89,7 @@ ROS 2 allows you to [change DDS implementation at runtime](https://docs.ros.org/
 This demo can be run with FastDDS / CycloneDDS / ConnextDDS by setting the `RMW_IMPLEMENTATION` variable, e.g.:
 
 ```bash
-export RMW_IMPLEMENTATION=rmw_fastrtps_cpp  # or
+export RMW_IMPLEMENTATION=rmw_fastdds_cpp  # or
 export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp  # or
 export RMW_IMPLEMENTATION=rmw_connextdds
 ```
