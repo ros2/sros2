@@ -35,7 +35,7 @@ from launch_testing_ros.actions import EnableRmwIsolation
 import launch_testing_ros.tools
 
 from ros2cli.helpers import get_rmw_additional_env
-from ros2cli.node.strategy import NodeStrategy
+from ros2cli.node.daemon import DaemonNode
 
 
 MAX_DISCOVERY_DELAY = 4.0  # seconds
@@ -140,7 +140,7 @@ class SROS2CLITestCase(unittest.TestCase):
                 args = argparse.Namespace()
                 args.no_daemon = not use_daemon
                 args.spin_time = MAX_DISCOVERY_DELAY
-                with NodeStrategy(args) as node:
+                with DaemonNode(args) as node:
                     start_time = time.time()
                     while time.time() - start_time < MAX_DISCOVERY_DELAY:
                         if predicate(node, expected_nodes, expected_topics, expected_services):
